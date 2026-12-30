@@ -141,11 +141,11 @@ function climb(y) {
   return Math.sign(push) * (0.29 + 0.71 * Math.abs(push)); // the game ignores less than 0.28 (dead zone 0.2 + smallest climb)
 }
 stick($('ls'), (x, y) => {
-  s.lx = x;
-  if (two()) { s.ry = climb(y); s.buttons |= HOLD; } else s.ly = y;
+  // Drone control (user 12-30): left = up/down + slide (A/D), right = forward/back + turn
+  if (two()) { s.rx = x; s.ry = climb(y); s.buttons |= HOLD; } else { s.lx = x; s.ly = y; }
 }, () => { s.buttons &= ~HOLD; });
 stick($('rs'), (x, y) => {
-  s.rx = x;
+  s[two() ? 'lx' : 'rx'] = x;
   if (!two()) { s.ry = y; return; }
   const go = Math.max(0, Math.abs(y) - 0.15) / 0.85; // the triggers have no dead zone in the game, a stick needs one
   s.rt = y > 0 ? go : 0; s.lt = y < 0 ? go : 0;
@@ -245,8 +245,8 @@ function setLayout(name) {
     if (id === 'lt' || id === 'rt') $(id).querySelector('b').textContent = look === 'drone' ? bare : label + use;
     else $(id).innerHTML = look === 'drone' ? bare : text;
   }
-  $('ls').querySelector('span').textContent = two() ? 'up/down · turn' : 'turn · nose';
-  $('rs').querySelector('span').textContent = two() ? 'forward/back · slide' : 'slide · up/down';
+  $('ls').querySelector('span').textContent = two() ? 'up/down · slide' : 'turn · nose';
+  $('rs').querySelector('span').textContent = two() ? 'forward/back · turn' : 'slide · up/down';
   $('layout').textContent = 'Layout: ' + LAYOUTS[layout];
   for (const el of document.querySelectorAll('#pick button')) el.classList.toggle('on', el.dataset.layout === layout);
   try { localStorage.setItem('setup', layout); } catch {} // some phones allow no storage for a local file
