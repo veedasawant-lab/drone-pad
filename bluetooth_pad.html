@@ -25,7 +25,7 @@
   #lb { left:25vw } #rb { right:25vw }
   .bump { top:calc(2*var(--u)); width:12vw; height:calc(20*var(--u)); }
   #ls { left:3vw } #rs { right:3vw }
-  .simple #a { right:calc(3vw + calc(58*var(--u))); bottom:calc(4*var(--u)) } .simple #b { right:calc(3vw + calc(58*var(--u))); bottom:calc(27*var(--u)) } .simple #y { right:calc(3vw + calc(52*var(--u))); bottom:calc(50*var(--u)) }
+  .simple #a { right:calc(3vw + calc(58*var(--u))); bottom:calc(4*var(--u)) } .simple #b { right:calc(3vw + calc(58*var(--u))); bottom:calc(27*var(--u)) } .simple #y, .drone #y { right:calc(3vw + calc(52*var(--u))); bottom:calc(50*var(--u)) }
   #mid { position:absolute; left:50%; top:calc(25*var(--u)); transform:translateX(-50%); width:20vw; display:grid; grid-template-columns:1fr 1fr; gap:calc(1.5*var(--u)); }
   #mid .c { position:relative; height:calc(12*var(--u)); }
   #mid .wide { grid-column:1/3; }
@@ -34,7 +34,11 @@
   #vals { position:absolute; bottom:calc(1*var(--u)); left:50%; transform:translateX(-50%); font:500 11px ui-monospace,monospace; color:#aab2bc; white-space:pre; }
   #turn { display:none; position:fixed; inset:0; z-index:9; background:var(--bg); align-items:center; justify-content:center; font-size:20px; }
   /* Layouts: simple = the first one, xbox and ps = every button where the real pad has it */
-  .simple .pro, .xbox .lite, .ps .lite { display:none; }
+  .simple .pro, .drone .pro, .xbox .lite, .ps .lite { display:none; }
+  /* drone = both sticks fly, so the buttons sit at the top edge for the index fingers */
+  .nose { display:none; } .drone .nose { display:flex; } .drone .trig, .drone #lb, .drone #rb, .drone #hold { display:none; }
+  .drone #a, .drone #b { border-radius:12px; width:22vw; height:calc(30*var(--u)); top:calc(2*var(--u)); font-size:16px; }
+  .drone #a { left:2vw } .drone #b { right:2vw } #nd { left:25vw } #nu { right:25vw }
   .xbox .trig, .ps .trig, .xbox .bump, .ps .bump { height:calc(22*var(--u)); }
   .xbox .stick, .ps .stick { width:calc(40*var(--u)); height:calc(40*var(--u)); }
   .xbox .stick i, .ps .stick i { width:calc(17*var(--u)); height:calc(17*var(--u)); margin:calc(-8.5*var(--u)) 0 0 calc(-8.5*var(--u)); }
@@ -52,7 +56,7 @@
   .click { width:calc(11*var(--u)); height:calc(11*var(--u)); border-radius:50%; font-size:11px; }
   .xbox #l3, .ps #l3 { left:calc(3vw + calc(43*var(--u))); bottom:calc(61*var(--u)) } .xbox #r3, .ps #r3 { right:calc(3vw + calc(45*var(--u))); bottom:calc(62*var(--u)) }
   .xbox #mid .c, .ps #mid .c { height:calc(9.5*var(--u)); font-size:11px; line-height:1.1; }
-  .simple #mid #layout { height:calc(9*var(--u)); grid-column:1/3; }
+  .simple #mid #layout, .drone #mid #layout { height:calc(9*var(--u)); grid-column:1/3; }
   .xbox #a b { color:#7ccf5f } .xbox #b b { color:#ff6b6b } .xbox #x b { color:#62a8ff } .xbox #y b { color:#f2c21b }
   .ps #a b { color:#8fb4ff } .ps #b b { color:#ff7d7d } .ps #x b { color:#f09ad0 } .ps #y b { color:#6fd9b5 }
   #pick { display:flex; gap:12px; } #start #pick button { font-size:15px; padding:12px 20px; background:var(--plate); color:var(--text); border:2px solid var(--line); }
@@ -63,12 +67,14 @@
   @media (orientation:portrait) { #turn { display:flex; } }
 </style>
 </head>
-<body class="simple">
+<body class="drone">
 <div id="info">Not connected</div>
 <div class="c trig" id="lt"><i></i><b>LT · reverse</b></div>
 <div class="c trig" id="rt"><i></i><b>RT · throttle</b></div>
 <div class="c btn bump" id="lb" data-bit="0x100">LB<br>down</div>
 <div class="c btn bump" id="rb" data-bit="0x200">RB<br>up</div>
+<div class="c btn bump nose" id="nd">Nose<br>down</div>
+<div class="c btn bump nose" id="nu">Nose<br>up</div>
 <div class="c stick" id="ls"><i></i><span>turn · nose</span></div>
 <div class="c stick" id="rs"><i></i><span>slide</span></div>
 <div class="c round" id="a" data-bit="0x1000">A<br>drift</div>
@@ -91,7 +97,7 @@
   <div class="c btn" id="layout"></div>
 </div>
 <div id="vals"></div>
-<div id="start"><div id="pick"><button data-layout="simple">Simple</button><button data-layout="xbox">Xbox</button><button data-layout="ps">PS5</button></div><button id="connect">Connect by Bluetooth</button><p id="msg">Start the Bluetooth controller on the PC first.</p></div>
+<div id="start"><div id="pick"><button data-layout="drone">Drone</button><button data-layout="simple">Race</button><button data-layout="xbox">Race Xbox</button><button data-layout="ps">Race PS5</button></div><button id="connect">Connect by Bluetooth</button><p id="msg">Start the Bluetooth controller on the PC first.</p></div>
 <div id="turn">Turn the phone sideways</div>
 <script>
 const $ = id => document.getElementById(id);
@@ -119,18 +125,26 @@ for (const el of document.querySelectorAll('[data-bit]')) {
   track(el, () => s.buttons |= bit, () => s.buttons &= ~bit);
 }
 
-function stick(el, x, y) {
+function stick(el, set) {
   const knob = el.querySelector('i');
   track(el, e => {
     const r = el.getBoundingClientRect(), reach = r.width * 0.36;
     let dx = (e.clientX - r.left - r.width / 2) / reach, dy = (e.clientY - r.top - r.height / 2) / reach;
     const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
-    s[x] = dx; s[y] = -dy;
+    set(dx, -dy);
     knob.style.transform = `translate(${dx * reach}px,${dy * reach}px)`;
-  }, () => { s[x] = s[y] = 0; knob.style.transform = ''; });
+  }, () => { set(0, 0); knob.style.transform = ''; });
 }
-stick($('ls'), 'lx', 'ly');
-stick($('rs'), 'rx', 'ry');
+// Unreal: LX turn, LY nose, RX slide, RY up/down, RT forward, LT back
+stick($('ls'), (x, y) => { s.lx = x; s[layout === 'drone' ? 'ry' : 'ly'] = y; });
+stick($('rs'), (x, y) => {
+  s.rx = x;
+  if (layout !== 'drone') { s.ry = y; return; }
+  const go = Math.max(0, Math.abs(y) - 0.15) / 0.85; // the triggers have no dead zone in the game, a stick needs one
+  s.rt = y > 0 ? go : 0; s.lt = y < 0 ? go : 0;
+});
+track($('nu'), () => s.ly = 1, () => s.ly = 0);
+track($('nd'), () => s.ly = -1, () => s.ly = 0);
 
 // Finger near the top edge = light press, further down = harder. Full at 80 % of the height.
 function trigger(el, key, keeps) {
@@ -200,31 +214,34 @@ function showStatus(v) {
 function stopped(text) { pad = null; busy = again = false; $('msg').textContent = text; $('start').hidden = false; }
 
 let device = null;
-// The same buttons in every layout, only names and places change. First name = Simple and Xbox, second = PS5.
-const LAYOUTS = { simple:'Simple', xbox:'Xbox', ps:'PS5' };
+// Drone = two flying sticks like a real drone remote. The race layouts share one control scheme, only names and places change.
+// First name = Race and Xbox, second = PS5.
+const LAYOUTS = { drone:'Drone', simple:'Race', xbox:'Race Xbox', ps:'Race PS5' };
 const NAMES = {
   lt:['LT','L2',' · reverse'], rt:['RT','R2',' · throttle'], lb:['LB','L1','<br>down'], rb:['RB','R1','<br>up'],
   a:['A','✕','<br>drift'], b:['B','○','<br>nitro'], x:['X','□',''], y:['Y','△','<br>DRS'],
   view:['View','Create','<br>reset'], menu:['Menu','Options','<br>pause'],
 };
-let layout = 'simple';
+let layout = 'drone';
 function setLayout(name) {
   letGo(); // nothing may stay pressed on a button that is about to move
-  layout = LAYOUTS[name] ? name : 'simple';
+  layout = LAYOUTS[name] ? name : 'drone';
   document.body.className = layout;
   for (const id in NAMES) {
     const [xbox, ps, use] = NAMES[id], label = layout === "ps" ? ps : xbox, text = `<span>${layout === "simple" ? label : `<b>${label}</b>`}${use}</span>`;
     if (id === 'lt' || id === 'rt') $(id).querySelector('b').textContent = label + use;
-    else $(id).innerHTML = text;
+    else $(id).innerHTML = layout === 'drone' && 'aby'.includes(id) ? use.replace('<br>', '') : text;
   }
+  $('ls').querySelector('span').textContent = layout === 'drone' ? 'up/down · turn' : 'turn · nose';
+  $('rs').querySelector('span').textContent = layout === 'drone' ? 'forward/back · slide' : 'slide · up/down';
   $('layout').textContent = 'Layout: ' + LAYOUTS[layout];
   for (const el of document.querySelectorAll('#pick button')) el.classList.toggle('on', el.dataset.layout === layout);
-  try { localStorage.setItem('layout', layout); } catch {} // some phones allow no storage for a local file
+  try { localStorage.setItem('setup', layout); } catch {} // some phones allow no storage for a local file
 }
 $('layout').addEventListener('click', () => { const all = Object.keys(LAYOUTS); setLayout(all[(all.indexOf(layout) + 1) % all.length]); });
 for (const el of document.querySelectorAll('#pick button')) el.addEventListener('click', () => setLayout(el.dataset.layout));
 let savedLayout = null;
-try { savedLayout = localStorage.getItem('layout'); } catch {}
+try { savedLayout = localStorage.getItem('setup'); } catch {}
 setLayout(savedLayout);
 
 async function connect() {
