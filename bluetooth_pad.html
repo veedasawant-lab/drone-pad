@@ -121,7 +121,7 @@ for (const el of document.querySelectorAll('[data-bit]')) {
   track(el, () => { if (nose && two()) s.ly = nose; else s.buttons |= bit; }, () => { if (nose && two()) s.ly = 0; else s.buttons &= ~bit; });
 }
 
-function stick(el, set) {
+function stick(el, set, let_go) {
   const knob = el.querySelector('i');
   track(el, e => {
     const r = el.getBoundingClientRect(), reach = r.width * 0.36;
@@ -129,10 +129,21 @@ function stick(el, set) {
     const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
     set(dx, -dy);
     knob.style.transform = `translate(${dx * reach}px,${dy * reach}px)`;
-  }, () => { set(0, 0); knob.style.transform = ''; });
+  }, () => { set(0, 0); if (let_go) let_go(); knob.style.transform = ''; });
 }
 // Unreal: LX turn, LY nose, RX slide, RY up/down, RT forward, LT back
-stick($('ls'), (x, y) => { s.lx = x; s[two() ? 'ry' : 'ly'] = y; });
+// Drone control, height: thumb on the stick from just under the middle to a bit above it = hold height, further up climbs,
+// further down sinks, let go = fall. HOLD is a signal no real pad has.
+const HOLD = 0x0800, HOLD_TOP = 0.35, HOLD_BOTTOM = -0.15;
+function climb(y) {
+  const push = y > HOLD_TOP ? (y - HOLD_TOP) / (1 - HOLD_TOP) : y < HOLD_BOTTOM ? (y - HOLD_BOTTOM) / (1 + HOLD_BOTTOM) : 0;
+  if (!push) return 0;
+  return Math.sign(push) * (0.29 + 0.71 * Math.abs(push)); // the game ignores less than 0.28 (dead zone 0.2 + smallest climb)
+}
+stick($('ls'), (x, y) => {
+  s.lx = x;
+  if (two()) { s.ry = climb(y); s.buttons |= HOLD; } else s.ly = y;
+}, () => { s.buttons &= ~HOLD; });
 stick($('rs'), (x, y) => {
   s.rx = x;
   if (!two()) { s.ry = y; return; }
