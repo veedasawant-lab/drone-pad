@@ -216,7 +216,7 @@ async function send(force) {
 function info(text, bad) { $('info').textContent = text; $('info').classList.toggle('bad', bad); }
 function showStatus(v) {
   const n = v.getUint8(0);
-  if (n === 0) info('Press Y on the PC to allow this phone', true);
+  if (n === 0) info('Press Allow in the game, or Y on the PC', true);
   else if (n === 1) info('Phone OK, Unreal not found', true);
   else info('Connected to the game', false);
 }
