@@ -35,10 +35,8 @@
   #turn { display:none; position:fixed; inset:0; z-index:9; background:var(--bg); align-items:center; justify-content:center; font-size:20px; }
   /* Layouts: simple = the first one, xbox and ps = every button where the real pad has it */
   .simple .pro, .drone .pro, .xbox .lite, .ps .lite { display:none; }
-  /* drone = both sticks fly, so the buttons sit at the top edge for the index fingers */
-  .nose { display:none; } .drone .nose { display:flex; } .drone .trig, .drone #lb, .drone #rb, .drone #hold { display:none; }
-  .drone #a, .drone #b { border-radius:12px; width:22vw; height:calc(30*var(--u)); top:calc(2*var(--u)); font-size:16px; }
-  .drone #a { left:2vw } .drone #b { right:2vw } #nd { left:25vw } #nu { right:25vw }
+  /* two = drone control: both sticks fly, so the triggers become buttons (drift, nitro). drone = its simple look */
+  .two #hold, .drone #a, .drone #b { display:none; }
   .xbox .trig, .ps .trig, .xbox .bump, .ps .bump { height:calc(22*var(--u)); }
   .xbox .stick, .ps .stick { width:calc(40*var(--u)); height:calc(40*var(--u)); }
   .xbox .stick i, .ps .stick i { width:calc(17*var(--u)); height:calc(17*var(--u)); margin:calc(-8.5*var(--u)) 0 0 calc(-8.5*var(--u)); }
@@ -59,7 +57,7 @@
   .simple #mid #layout, .drone #mid #layout { height:calc(9*var(--u)); grid-column:1/3; }
   .xbox #a b { color:#7ccf5f } .xbox #b b { color:#ff6b6b } .xbox #x b { color:#62a8ff } .xbox #y b { color:#f2c21b }
   .ps #a b { color:#8fb4ff } .ps #b b { color:#ff7d7d } .ps #x b { color:#f09ad0 } .ps #y b { color:#6fd9b5 }
-  #pick { display:flex; gap:12px; } #start #pick button { font-size:15px; padding:12px 20px; background:var(--plate); color:var(--text); border:2px solid var(--line); }
+  #pick { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; } #start #pick button { font-size:15px; padding:12px 20px; background:var(--plate); color:var(--text); border:2px solid var(--line); }
   #start #pick button.on { border-color:var(--on); color:var(--on); }
   #start { position:fixed; inset:0; z-index:8; background:var(--bg); display:flex; flex-direction:column; gap:20px; align-items:center; justify-content:center; text-align:center; padding:0 10vw; font-size:16px; }
   #start[hidden] { display:none; }
@@ -73,8 +71,6 @@
 <div class="c trig" id="rt"><i></i><b>RT · throttle</b></div>
 <div class="c btn bump" id="lb" data-bit="0x100">LB<br>down</div>
 <div class="c btn bump" id="rb" data-bit="0x200">RB<br>up</div>
-<div class="c btn bump nose" id="nd">Nose<br>down</div>
-<div class="c btn bump nose" id="nu">Nose<br>up</div>
 <div class="c stick" id="ls"><i></i><span>turn · nose</span></div>
 <div class="c stick" id="rs"><i></i><span>slide</span></div>
 <div class="c round" id="a" data-bit="0x1000">A<br>drift</div>
@@ -97,7 +93,7 @@
   <div class="c btn" id="layout"></div>
 </div>
 <div id="vals"></div>
-<div id="start"><div id="pick"><button data-layout="drone">Drone</button><button data-layout="simple">Race</button><button data-layout="xbox">Race Xbox</button><button data-layout="ps">Race PS5</button></div><button id="connect">Connect by Bluetooth</button><p id="msg">Start the Bluetooth controller on the PC first.</p></div>
+<div id="start"><div id="pick"><button data-layout="drone">Drone</button><button data-layout="dxbox">Drone Xbox</button><button data-layout="dps">Drone PS5</button><button data-layout="simple">Race</button><button data-layout="xbox">Race Xbox</button><button data-layout="ps">Race PS5</button></div><button id="connect">Connect by Bluetooth</button><p id="msg">Start the Bluetooth controller on the PC first.</p></div>
 <div id="turn">Turn the phone sideways</div>
 <script>
 const $ = id => document.getElementById(id);
@@ -121,8 +117,8 @@ function track(el, move, up) {
 const releases = [];
 
 for (const el of document.querySelectorAll('[data-bit]')) {
-  const bit = Number(el.dataset.bit);
-  track(el, () => s.buttons |= bit, () => s.buttons &= ~bit);
+  const bit = Number(el.dataset.bit), nose = { lb:-1, rb:1 }[el.id];
+  track(el, () => { if (nose && two()) s.ly = nose; else s.buttons |= bit; }, () => { if (nose && two()) s.ly = 0; else s.buttons &= ~bit; });
 }
 
 function stick(el, set) {
@@ -136,28 +132,30 @@ function stick(el, set) {
   }, () => { set(0, 0); knob.style.transform = ''; });
 }
 // Unreal: LX turn, LY nose, RX slide, RY up/down, RT forward, LT back
-stick($('ls'), (x, y) => { s.lx = x; s[layout === 'drone' ? 'ry' : 'ly'] = y; });
+stick($('ls'), (x, y) => { s.lx = x; s[two() ? 'ry' : 'ly'] = y; });
 stick($('rs'), (x, y) => {
   s.rx = x;
-  if (layout !== 'drone') { s.ry = y; return; }
+  if (!two()) { s.ry = y; return; }
   const go = Math.max(0, Math.abs(y) - 0.15) / 0.85; // the triggers have no dead zone in the game, a stick needs one
   s.rt = y > 0 ? go : 0; s.lt = y < 0 ? go : 0;
 });
-track($('nu'), () => s.ly = 1, () => s.ly = 0);
-track($('nd'), () => s.ly = -1, () => s.ly = 0);
 
 // Finger near the top edge = light press, further down = harder. Full at 80 % of the height.
-function trigger(el, key, keeps) {
+// In drone control it is a plain button (bit): the right stick is the throttle there.
+function trigger(el, key, keeps, bit) {
   const bar = el.querySelector('i');
   const set = v => { s[key] = v; bar.style.height = v * 100 + '%'; };
   track(el, e => {
+    if (two()) { s.buttons |= bit; bar.style.height = '100%'; return; }
     const r = el.getBoundingClientRect();
     set(Math.min(1, Math.max(0, (e.clientY - r.top) / (r.height * 0.8))));
-  }, () => { if (!keeps()) set(0); });
+  }, () => {
+    if (two()) { s.buttons &= ~bit; bar.style.height = 0; } else if (!keeps()) set(0);
+  });
   return set;
 }
-trigger($('lt'), 'lt', () => false);
-const setThrottle = trigger($('rt'), 'rt', () => hold);
+trigger($('lt'), 'lt', () => false, 0x1000); // drift
+const setThrottle = trigger($('rt'), 'rt', () => hold, 0x2000); // nitro
 
 function setHold(v) {
   hold = v;
@@ -216,24 +214,28 @@ function stopped(text) { pad = null; busy = again = false; $('msg').textContent 
 let device = null;
 // Drone = two flying sticks like a real drone remote. The race layouts share one control scheme, only names and places change.
 // First name = Race and Xbox, second = PS5.
-const LAYOUTS = { drone:'Drone', simple:'Race', xbox:'Race Xbox', ps:'Race PS5' };
+const LAYOUTS = { drone:'Drone', dxbox:'Drone Xbox', dps:'Drone PS5', simple:'Race', xbox:'Race Xbox', ps:'Race PS5' };
 const NAMES = {
-  lt:['LT','L2',' · reverse'], rt:['RT','R2',' · throttle'], lb:['LB','L1','<br>down'], rb:['RB','R1','<br>up'],
+  // 4th = its job in drone control, where it differs
+  lt:['LT','L2',' · reverse',' · drift'], rt:['RT','R2',' · throttle',' · nitro'], lb:['LB','L1','<br>down','<br>nose down'], rb:['RB','R1','<br>up','<br>nose up'],
   a:['A','✕','<br>drift'], b:['B','○','<br>nitro'], x:['X','□',''], y:['Y','△','<br>DRS'],
   view:['View','Create','<br>reset'], menu:['Menu','Options','<br>pause'],
 };
 let layout = 'drone';
+function two() { return layout[0] === 'd'; } // drone control
 function setLayout(name) {
   letGo(); // nothing may stay pressed on a button that is about to move
   layout = LAYOUTS[name] ? name : 'drone';
-  document.body.className = layout;
+  const look = { dxbox:'xbox', dps:'ps' }[layout] || layout, plain = look === 'simple' || look === 'drone';
+  document.body.className = look + (two() ? ' two' : '');
   for (const id in NAMES) {
-    const [xbox, ps, use] = NAMES[id], label = layout === "ps" ? ps : xbox, text = `<span>${layout === "simple" ? label : `<b>${label}</b>`}${use}</span>`;
-    if (id === 'lt' || id === 'rt') $(id).querySelector('b').textContent = label + use;
-    else $(id).innerHTML = layout === 'drone' && 'aby'.includes(id) ? use.replace('<br>', '') : text;
+    const [xbox, ps, race, drone] = NAMES[id], use = two() && drone || race, label = look === 'ps' ? ps : xbox;
+    const bare = use.replace('<br>', '').replace(' · ', ''), text = `<span>${plain ? label : `<b>${label}</b>`}${use}</span>`;
+    if (id === 'lt' || id === 'rt') $(id).querySelector('b').textContent = look === 'drone' ? bare : label + use;
+    else $(id).innerHTML = look === 'drone' ? bare : text;
   }
-  $('ls').querySelector('span').textContent = layout === 'drone' ? 'up/down · turn' : 'turn · nose';
-  $('rs').querySelector('span').textContent = layout === 'drone' ? 'forward/back · slide' : 'slide · up/down';
+  $('ls').querySelector('span').textContent = two() ? 'up/down · turn' : 'turn · nose';
+  $('rs').querySelector('span').textContent = two() ? 'forward/back · slide' : 'slide · up/down';
   $('layout').textContent = 'Layout: ' + LAYOUTS[layout];
   for (const el of document.querySelectorAll('#pick button')) el.classList.toggle('on', el.dataset.layout === layout);
   try { localStorage.setItem('setup', layout); } catch {} // some phones allow no storage for a local file
