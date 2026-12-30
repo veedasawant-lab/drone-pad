@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Drone Controller (Bluetooth)</title>
+<style>
+  :root { --bg:#0B0F14; --plate:#2A3038; --line:#5A636E; --text:#F2F2F2; --on:#F2C21B; --bad:#E3141C; }
+  * { box-sizing:border-box; margin:0; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:600 13px system-ui,sans-serif; touch-action:none; overscroll-behavior:none; }
+  .c { position:absolute; touch-action:none; background:var(--plate); border:2px solid var(--line); display:flex; align-items:center; justify-content:center; text-align:center; }
+  .c.on { border-color:var(--on); color:var(--on); }
+  .btn { border-radius:12px; }
+  .round { border-radius:50%; width:19vh; height:19vh; }
+  .trig { border-radius:12px; width:22vw; height:30vh; top:2vh; overflow:hidden; }
+  .trig i { position:absolute; left:0; right:0; top:0; height:0; background:var(--on); opacity:.45; }
+  .trig b { position:relative; }
+  .stick { border-radius:50%; width:56vh; height:56vh; bottom:4vh; }
+  .stick i { position:absolute; width:22vh; height:22vh; left:50%; top:50%; margin:-11vh 0 0 -11vh; border-radius:50%; background:var(--line); }
+  .stick.on i { background:var(--on); }
+  .stick span { position:absolute; bottom:3vh; color:#aab2bc; }
+  #lt { left:2vw } #rt { right:2vw }
+  #lb { left:25vw } #rb { right:25vw }
+  .bump { top:2vh; width:12vw; height:20vh; }
+  #ls { left:3vw } #rs { right:3vw }
+  .simple #a { right:calc(3vw + 58vh); bottom:4vh } .simple #b { right:calc(3vw + 58vh); bottom:27vh } .simple #y { right:calc(3vw + 52vh); bottom:50vh }
+  #mid { position:absolute; left:50%; top:25vh; transform:translateX(-50%); width:20vw; display:grid; grid-template-columns:1fr 1fr; gap:1.5vh; }
+  #mid .c { position:relative; height:12vh; }
+  #mid .wide { grid-column:1/3; }
+  #info { position:absolute; top:2vh; left:50%; transform:translateX(-50%); width:22vw; text-align:center; line-height:1.4; }
+  #info.bad { color:var(--bad); }
+  #vals { position:absolute; bottom:1vh; left:50%; transform:translateX(-50%); font:500 11px ui-monospace,monospace; color:#aab2bc; white-space:pre; }
+  #turn { display:none; position:fixed; inset:0; z-index:9; background:var(--bg); align-items:center; justify-content:center; font-size:20px; }
+  /* Layouts: simple = the first one, xbox and ps = every button where the real pad has it */
+  .simple .pro, .xbox .lite, .ps .lite { display:none; }
+  .xbox .trig, .ps .trig, .xbox .bump, .ps .bump { height:22vh; }
+  .xbox .stick, .ps .stick { width:40vh; height:40vh; }
+  .xbox .stick i, .ps .stick i { width:17vh; height:17vh; margin:-8.5vh 0 0 -8.5vh; }
+  .xbox .stick span, .ps .stick span { bottom:1.5vh; font-size:11px; }
+  .xbox .round, .ps .round { width:15.5vh; height:15.5vh; line-height:1.1; font-size:11px; }
+  .round b { font-size:17px; }
+  .xbox #ls { bottom:33vh } .ps #ls { left:calc(3vw + 36vh); bottom:3vh }
+  .xbox #rs, .ps #rs { right:calc(3vw + 38vh); bottom:3vh }
+  .xbox #a, .ps #a { right:calc(3vw + 13.5vh); bottom:33vh }
+  .xbox #b, .ps #b { right:3vw; bottom:46.5vh }
+  .xbox #x, .ps #x { right:calc(3vw + 27vh); bottom:46.5vh }
+  .xbox #y, .ps #y { right:calc(3vw + 13.5vh); bottom:60vh }
+  .dpad { width:12vh; height:12vh; border-radius:8px; font-size:11px; left:calc(var(--x) + var(--dx) * 12vh); bottom:calc(var(--y) + var(--dy) * 12vh); }
+  .xbox .dpad { --x:calc(3vw + 38vh); --y:2vh } .ps .dpad { --x:3vw; --y:37vh }
+  .click { width:11vh; height:11vh; border-radius:50%; font-size:11px; }
+  .xbox #l3, .ps #l3 { left:calc(3vw + 43vh); bottom:61vh } .xbox #r3, .ps #r3 { right:calc(3vw + 45vh); bottom:62vh }
+  .xbox #mid .c, .ps #mid .c { height:9.5vh; font-size:11px; line-height:1.1; }
+  .simple #mid #layout { height:9vh; grid-column:1/3; }
+  .xbox #a b { color:#7ccf5f } .xbox #b b { color:#ff6b6b } .xbox #x b { color:#62a8ff } .xbox #y b { color:#f2c21b }
+  .ps #a b { color:#8fb4ff } .ps #b b { color:#ff7d7d } .ps #x b { color:#f09ad0 } .ps #y b { color:#6fd9b5 }
+  #pick { display:flex; gap:12px; } #start #pick button { font-size:15px; padding:12px 20px; background:var(--plate); color:var(--text); border:2px solid var(--line); }
+  #start #pick button.on { border-color:var(--on); color:var(--on); }
+  #start { position:fixed; inset:0; z-index:8; background:var(--bg); display:flex; flex-direction:column; gap:20px; align-items:center; justify-content:center; text-align:center; padding:0 10vw; font-size:16px; }
+  #start[hidden] { display:none; }
+  #start button { font:700 20px system-ui,sans-serif; padding:18px 36px; border-radius:12px; border:0; background:var(--on); color:var(--bg); }
+  @media (orientation:portrait) { #turn { display:flex; } }
+</style>
+</head>
+<body class="simple">
+<div id="info">Not connected</div>
+<div class="c trig" id="lt"><i></i><b>LT · reverse</b></div>
+<div class="c trig" id="rt"><i></i><b>RT · throttle</b></div>
+<div class="c btn bump" id="lb" data-bit="0x100">LB<br>down</div>
+<div class="c btn bump" id="rb" data-bit="0x200">RB<br>up</div>
+<div class="c stick" id="ls"><i></i><span>turn · nose</span></div>
+<div class="c stick" id="rs"><i></i><span>slide</span></div>
+<div class="c round" id="a" data-bit="0x1000">A<br>drift</div>
+<div class="c round" id="b" data-bit="0x2000">B<br>nitro</div>
+<div class="c round" id="y" data-bit="0x8000">Y<br>DRS</div>
+<div class="c round pro" id="x" data-bit="0x4000"></div>
+<div class="c dpad pro" data-bit="0x1" style="--dx:1;--dy:2">▲<br>HUD</div>
+<div class="c dpad pro" data-bit="0x2" style="--dx:1;--dy:0">▼</div>
+<div class="c dpad pro" data-bit="0x4" style="--dx:0;--dy:1">◀</div>
+<div class="c dpad pro" data-bit="0x8" style="--dx:2;--dy:1">▶</div>
+<div class="c click pro" id="l3" data-bit="0x40">L3</div>
+<div class="c click pro" id="r3" data-bit="0x80">R3<br>cam</div>
+<div id="mid">
+  <div class="c btn wide" id="hold">Throttle hold: off</div>
+  <div class="c btn" id="view" data-bit="0x20">View<br>reset</div>
+  <div class="c btn lite" data-bit="0x1">D-up<br>HUD</div>
+  <div class="c btn pro" id="menu" data-bit="0x10"></div>
+  <div class="c btn lite" data-bit="0x80">R3<br>camera</div>
+  <div class="c btn" id="full">Full<br>screen</div>
+  <div class="c btn" id="layout"></div>
+</div>
+<div id="vals"></div>
+<div id="start"><div id="pick"><button data-layout="simple">Simple</button><button data-layout="xbox">Xbox</button><button data-layout="ps">PS5</button></div><button id="connect">Connect by Bluetooth</button><p id="msg">Start the Bluetooth controller on the PC first.</p></div>
+<div id="turn">Turn the phone sideways</div>
+<script>
+const $ = id => document.getElementById(id);
+const s = { buttons:0, lt:0, rt:0, lx:0, ly:0, rx:0, ry:0 };
+let hold = false, pad = null, busy = false, again = false, lastSent = '', lastTime = 0;
+
+// Calls move(event) while a finger is down on el, then up(). Each control follows its own finger.
+function track(el, move, up) {
+  let id = null;
+  const end = e => { if (e && e.pointerId !== id) return; id = null; el.classList.remove('on'); up(); send(false); };
+  el.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    id = e.pointerId; try { el.setPointerCapture(id); } catch {}
+    el.classList.add('on'); move(e); send(false); e.preventDefault();
+  });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) { move(e); send(false); } });
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  releases.push(() => end());
+}
+const releases = [];
+
+for (const el of document.querySelectorAll('[data-bit]')) {
+  const bit = Number(el.dataset.bit);
+  track(el, () => s.buttons |= bit, () => s.buttons &= ~bit);
+}
+
+function stick(el, x, y) {
+  const knob = el.querySelector('i');
+  track(el, e => {
+    const r = el.getBoundingClientRect(), reach = r.width * 0.36;
+    let dx = (e.clientX - r.left - r.width / 2) / reach, dy = (e.clientY - r.top - r.height / 2) / reach;
+    const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
+    s[x] = dx; s[y] = -dy;
+    knob.style.transform = `translate(${dx * reach}px,${dy * reach}px)`;
+  }, () => { s[x] = s[y] = 0; knob.style.transform = ''; });
+}
+stick($('ls'), 'lx', 'ly');
+stick($('rs'), 'rx', 'ry');
+
+// Finger near the top edge = light press, further down = harder. Full at 80 % of the height.
+function trigger(el, key, keeps) {
+  const bar = el.querySelector('i');
+  const set = v => { s[key] = v; bar.style.height = v * 100 + '%'; };
+  track(el, e => {
+    const r = el.getBoundingClientRect();
+    set(Math.min(1, Math.max(0, (e.clientY - r.top) / (r.height * 0.8))));
+  }, () => { if (!keeps()) set(0); });
+  return set;
+}
+trigger($('lt'), 'lt', () => false);
+const setThrottle = trigger($('rt'), 'rt', () => hold);
+
+function setHold(v) {
+  hold = v;
+  $('hold').classList.toggle('on', v);
+  $('hold').textContent = 'Throttle hold: ' + (v ? 'on' : 'off');
+  if (!v) setThrottle(0);
+  send(false);
+}
+$('hold').addEventListener('pointerdown', () => setHold(!hold));
+$('full').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); }
+  } catch {}
+});
+
+function letGo() { setHold(false); for (const r of releases) r(); send(true); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+addEventListener('contextmenu', e => e.preventDefault());
+
+// --- Bluetooth only. The page's security rule (top of the file) blocks every internet and Wi-Fi request. ---
+const SERVICE = '5d0a0001-6b1e-4c55-9a3f-d20e5da5c001';
+const REPORT  = '5d0a0002-6b1e-4c55-9a3f-d20e5da5c001';
+const STATUS  = '5d0a0003-6b1e-4c55-9a3f-d20e5da5c001';
+
+function packet() {
+  const v = new DataView(new ArrayBuffer(12)), axis = n => Math.round(n * 32767);
+  v.setUint16(0, s.buttons, true);
+  v.setUint8(2, Math.round(s.lt * 255)); v.setUint8(3, Math.round(s.rt * 255));
+  v.setInt16(4, axis(s.lx), true); v.setInt16(6, axis(s.ly), true);
+  v.setInt16(8, axis(s.rx), true); v.setInt16(10, axis(s.ry), true);
+  return new Uint8Array(v.buffer);
+}
+
+// One write at a time. While one is on its way only the newest state waits, never a queue of old input.
+async function send(force) {
+  if (!pad) return;
+  if (busy) { again = true; return; }
+  const data = packet(), key = data.join(), now = performance.now();
+  if (!force && key === lastSent && now - lastTime < 100) return;
+  busy = true; lastSent = key; lastTime = now;
+  try { await pad.writeValueWithoutResponse(data); } catch { lastSent = ''; }
+  busy = false;
+  if (again) { again = false; send(false); }
+}
+
+function info(text, bad) { $('info').textContent = text; $('info').classList.toggle('bad', bad); }
+function showStatus(v) {
+  const n = v.getUint8(0);
+  if (n === 0) info('Press Y on the PC to allow this phone', true);
+  else if (n === 1) info('Phone OK, Unreal not found', true);
+  else info('Connected to the game', false);
+}
+function stopped(text) { pad = null; busy = again = false; $('msg').textContent = text; $('start').hidden = false; }
+
+let device = null;
+// The same buttons in every layout, only names and places change. First name = Simple and Xbox, second = PS5.
+const LAYOUTS = { simple:'Simple', xbox:'Xbox', ps:'PS5' };
+const NAMES = {
+  lt:['LT','L2',' · reverse'], rt:['RT','R2',' · throttle'], lb:['LB','L1','<br>down'], rb:['RB','R1','<br>up'],
+  a:['A','✕','<br>drift'], b:['B','○','<br>nitro'], x:['X','□',''], y:['Y','△','<br>DRS'],
+  view:['View','Create','<br>reset'], menu:['Menu','Options','<br>pause'],
+};
+let layout = 'simple';
+function setLayout(name) {
+  letGo(); // nothing may stay pressed on a button that is about to move
+  layout = LAYOUTS[name] ? name : 'simple';
+  document.body.className = layout;
+  for (const id in NAMES) {
+    const [xbox, ps, use] = NAMES[id], label = layout === "ps" ? ps : xbox, text = `<span>${layout === "simple" ? label : `<b>${label}</b>`}${use}</span>`;
+    if (id === 'lt' || id === 'rt') $(id).querySelector('b').textContent = label + use;
+    else $(id).innerHTML = text;
+  }
+  $('layout').textContent = 'Layout: ' + LAYOUTS[layout];
+  for (const el of document.querySelectorAll('#pick button')) el.classList.toggle('on', el.dataset.layout === layout);
+  try { localStorage.setItem('layout', layout); } catch {} // some phones allow no storage for a local file
+}
+$('layout').addEventListener('click', () => { const all = Object.keys(LAYOUTS); setLayout(all[(all.indexOf(layout) + 1) % all.length]); });
+for (const el of document.querySelectorAll('#pick button')) el.addEventListener('click', () => setLayout(el.dataset.layout));
+let savedLayout = null;
+try { savedLayout = localStorage.getItem('layout'); } catch {}
+setLayout(savedLayout);
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    stopped(isSecureContext ? 'This browser has no Web Bluetooth. Use Chrome on Android.'
+                            : 'Chrome blocks Bluetooth for a page opened this way.');
+    return;
+  }
+  $('connect').disabled = true;
+  try {
+    $('msg').textContent = 'Choose your PC in the list.';
+    if (!device) {
+      device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+      device.addEventListener('gattserverdisconnected', () => { letGo(); stopped('Bluetooth disconnected. Tap to connect again.'); });
+    }
+    $('msg').textContent = 'Connecting… If a pairing number appears, it must be the same on both screens.';
+    const service = await (await device.gatt.connect()).getPrimaryService(SERVICE);
+    const status = await service.getCharacteristic(STATUS);
+    const first = await status.readValue(); // protected: this read makes the phone and the PC pair
+    status.oncharacteristicvaluechanged = e => showStatus(e.target.value);
+    await status.startNotifications();
+    pad = await service.getCharacteristic(REPORT);
+    showStatus(first);
+    $('start').hidden = true;
+    send(true);
+  } catch (e) {
+    const failed = device; device = null;
+    if (failed && failed.gatt.connected) failed.gatt.disconnect();
+    stopped('Could not connect: ' + e.message);
+  }
+  $('connect').disabled = false;
+}
+$('connect').addEventListener('click', connect);
+// Say at once if the place this page is opened from forbids Bluetooth
+const policy = document.permissionsPolicy || document.featurePolicy;
+if (!navigator.bluetooth) $('msg').textContent = isSecureContext ? 'This browser has no Web Bluetooth. Use Chrome on Android.' : 'Chrome blocks Bluetooth for a page opened this way.';
+else if (policy && !policy.allowsFeature('bluetooth')) $('msg').textContent = 'This web address does not allow Bluetooth.';
+
+const f = n => (n < 0 ? '-' : ' ') + Math.abs(n).toFixed(2);
+setInterval(() => send(false), 50); // keep-alive: the PC lets go after 0.5 s of silence
+(function loop() {
+  $('vals').textContent = `L${f(s.lx)}${f(s.ly)}  R${f(s.rx)}${f(s.ry)}\nLT${f(s.lt)}  RT${f(s.rt)}`;
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
